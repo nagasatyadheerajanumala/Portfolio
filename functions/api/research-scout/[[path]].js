@@ -52,14 +52,14 @@ async function limitedBody(response, max = 1e6) {
   }
 }
 var objectSchema = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
-var string = { type: "string" };
-var array = (items) => ({ type: "array", items });
+var string = { type: "string", maxLength: 600 };
+var array = (items, maxItems = 5) => ({ type: "array", items, maxItems });
 var schemas = {
-  plan: objectSchema({ subquestions: array(string), query: string }),
-  search: objectSchema({ selected_urls: array(string) }),
-  draft: objectSchema({ claims: array(objectSchema({ claim: string, passage_ids: array(string) })), gaps: array(string) }),
-  reflect: objectSchema({ query: string, gaps: array(string) }),
-  verify: objectSchema({ verdicts: array(objectSchema({ claim_id: string, verdict: { type: "string", enum: ["supported", "contradicted", "insufficient"] }, reason: string, evidence: array(objectSchema({ passage_id: string, quote: string })) })) })
+  plan: objectSchema({ subquestions: array({ ...string, maxLength: 500 }, 4), query: { ...string, maxLength: 500 } }),
+  search: objectSchema({ selected_urls: array({ ...string, maxLength: 2e3 }, 3) }),
+  draft: objectSchema({ claims: array(objectSchema({ claim: { ...string, maxLength: 450 }, passage_ids: array({ ...string, maxLength: 30 }, 3) })), gaps: array({ ...string, maxLength: 500 }, 3) }),
+  reflect: objectSchema({ query: { ...string, maxLength: 500 }, gaps: array({ ...string, maxLength: 500 }, 3) }),
+  verify: objectSchema({ verdicts: array(objectSchema({ claim_id: { ...string, maxLength: 30 }, verdict: { type: "string", enum: ["supported", "contradicted", "insufficient"] }, reason: string, evidence: array(objectSchema({ passage_id: { ...string, maxLength: 30 }, quote: { ...string, maxLength: 500 } }), 3) })) })
 };
 var MODEL = "gpt-5.4-mini-2026-03-17";
 var RESERVE = { search: 25e4, model: 5e4 };
@@ -209,14 +209,15 @@ function packet(s) {
   return { question: s.question, subquestions: s.subquestions, sources: s.sources.map(({ id, url, title, published, passages }) => ({ id, url, title, published, passages: passages.map(({ id: id2, text: text2 }) => ({ id: id2, text: text2 })) })) };
 }
 function validateVerdicts(claims, raw, sources) {
-  if (!Array.isArray(raw) || raw.length !== claims.length) throw new ScoutError("The verifier did not check every claim.", 502, "invalid_verification");
-  const passages = new Map(sources.flatMap((s) => s.passages.map((p) => [p.id, { ...p, source_id: s.id }]))), seen = /* @__PURE__ */ new Set();
+  const passages = new Map(sources.flatMap((s) => s.passages.map((p) => [p.id, { ...p, source_id: s.id }])));
   return claims.map((claim) => {
-    const matches = raw.filter((v2) => v2.claim_id === claim.id);
-    if (matches.length !== 1 || seen.has(claim.id)) throw new ScoutError("The verifier returned duplicate or missing claims.", 502, "invalid_verification");
-    seen.add(claim.id);
+    const unverified = (reason) => ({ ...claim, verdict: "insufficient", reason, evidence: [] });
+    const matches = Array.isArray(raw) ? raw.filter((v2) => v2?.claim_id === claim.id) : [];
+    if (matches.length !== 1) return unverified("The verifier did not return exactly one check for this claim.");
     const v = matches[0];
-    if (!["supported", "contradicted", "insufficient"].includes(v.verdict) || !Array.isArray(v.evidence) || v.evidence.length > 3) throw new ScoutError("Invalid verification verdict.", 502, "invalid_verification");
+    if (!["supported", "contradicted", "insufficient"].includes(v.verdict) || !Array.isArray(v.evidence) || v.evidence.length > 3) return unverified("The verifier returned invalid evidence for this claim.");
+    if (typeof v.reason !== "string" || !v.reason.trim() || v.reason.length > 600) return unverified("The verifier did not provide a usable explanation.");
+    if (v.evidence.some((e) => !e || typeof e.passage_id !== "string" || typeof e.quote !== "string" || !e.quote.trim() || e.quote.length > 500)) return unverified("The verifier returned malformed source references.");
     let valid = true;
     const evidence = v.evidence.map((e) => {
       const p = passages.get(e.passage_id), quote = normalized(text(e.quote, "evidence quote", 500));
