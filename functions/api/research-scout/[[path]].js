@@ -264,7 +264,7 @@ async function advance(s, complete, fetchSource = readSource) {
       seen.add(x.url);
       return true;
     }).slice(0, 3);
-    s.searches.push({ round: s.round, query: s.query, executed_queries: out.queries, selected: s.queue.map((x) => x.url) });
+    s.searches.push({ round: s.round, query: s.query, executed_queries: out.queries, selected: s.queue.map((x) => x.url), selection: out.selection });
     s.stage = "read";
   } else if (stage === "draft") {
     if (!Array.isArray(out.claims) || out.claims.length > 5) throw new ScoutError("The draft exceeded its claim limit.", 502, "invalid_draft");
@@ -319,6 +319,47 @@ function publicReport(s) {
 }
 
 // web/server/provider.mjs
+function urlKey(raw) {
+  const u = new URL(publicURL(raw));
+  for (const key of [...u.searchParams.keys()]) if (/^utm_/i.test(key)) u.searchParams.delete(key);
+  u.searchParams.sort();
+  return u.href;
+}
+function selectSearchSources(known, parts, selected, alreadyRead = []) {
+  const candidates = new Map(known), counts = { source_records: known.size, citation_records: 0, matched: 0, fallback: 0 };
+  for (const part of parts) for (const annotation of part.annotations || []) {
+    if (annotation.type !== "url_citation") continue;
+    try {
+      const url = publicURL(annotation.url);
+      counts.citation_records++;
+      if (!candidates.has(url)) candidates.set(url, { url, title: String(annotation.title || url).slice(0, 300) });
+    } catch {
+    }
+  }
+  const used = new Set(alreadyRead.map((raw) => {
+    try {
+      return urlKey(raw);
+    } catch {
+      return raw;
+    }
+  })), byKey = /* @__PURE__ */ new Map();
+  for (const source of candidates.values()) if (!byKey.has(urlKey(source.url))) byKey.set(urlKey(source.url), source);
+  const sources = [];
+  function add(source, kind) {
+    if (!source || sources.length >= 3 || used.has(urlKey(source.url))) return;
+    used.add(urlKey(source.url));
+    sources.push(source);
+    counts[kind]++;
+  }
+  for (const raw of Array.isArray(selected) ? selected.slice(0, 3) : []) {
+    try {
+      add(byKey.get(urlKey(raw)), "matched");
+    } catch {
+    }
+  }
+  for (const source of candidates.values()) add(source, "fallback");
+  return { sources, selection: counts };
+}
 var OpenAIProvider = class {
   constructor(key, request = fetch) {
     this.key = key;
@@ -390,7 +431,8 @@ var OpenAIProvider = class {
     try {
       result = JSON.parse(parts.filter((p) => p.type === "output_text").map((p) => p.text).join(""));
     } catch {
-      throw new ScoutError("The model returned invalid structured output.", 502, "invalid_model_output");
+      if (search) result = {};
+      else throw new ScoutError("The model returned invalid structured output.", 502, "invalid_model_output");
     }
     if (search) {
       if (searchCalls < 1 || searchCalls > 2 || completedTools > 2) {
@@ -398,14 +440,12 @@ var OpenAIProvider = class {
         error.diagnostics = { search_calls: searchCalls, completed_tools: completedTools, events: output.filter((i) => i.type === "web_search_call").map((i) => ({ action: String(i.action?.type || "missing").slice(0, 50), status: String(i.status || "missing").slice(0, 50) })), output_types: output.map((i) => String(i.type).slice(0, 50)) };
         throw error;
       }
-      result.sources = texts(result.selected_urls, "selected sources", 3, 2e3).map((url) => {
-        try {
-          return known.get(publicURL(url));
-        } catch {
-          return null;
-        }
-      }).filter(Boolean);
-      if (!result.sources.length) throw new ScoutError("No selected URL could be matched to actual search results.", 422, "no_sources");
+      result = { ...selectSearchSources(known, parts, result?.selected_urls, data.already_read) };
+      if (!result.sources.length && !result.selection.source_records && !result.selection.citation_records) {
+        const error = new ScoutError("The search provider returned no usable public source records. No links were invented or retried.", 422, "no_sources");
+        error.diagnostics = result.selection;
+        throw error;
+      }
       result.queries = queries.map((q) => String(q).slice(0, 500));
     }
     const inputTokens = Number(usage.input_tokens), outputTokens = Number(usage.output_tokens);
