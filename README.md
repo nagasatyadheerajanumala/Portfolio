@@ -2,7 +2,7 @@
 
 Personal portfolio at **https://dheerajanumala.com/**.
 
-The site includes Projects, Profile, Ideas, and case studies for Baton, MergeWhy, and Reviewed Actions. It is static HTML, CSS, and JavaScript with no application server, database, or API keys. The Ideas page labels concepts separately from working projects. The approval demonstration runs locally in the browser.
+The site includes Projects, Profile, Ideas, and case studies for Research Scout, Baton, MergeWhy, and Reviewed Actions. It is static HTML, CSS, and JavaScript with no application server, database, or API keys. The Ideas page labels concepts separately from working projects. The approval demonstration runs locally in the browser.
 
 ## Make a change
 
@@ -55,4 +55,8 @@ node --check dist/site.js
 git diff --check
 ```
 
-Check the seven pages, their links and images, mobile layout, and both outcomes of the approval demonstration. The prior React implementation and GitHub Pages workflow remain available in Git history before this migration.
+Check the eight main pages and the Research Scout example report, their links and images, mobile layout, and both outcomes of the approval demonstration. The prior React implementation and GitHub Pages workflow remain available in Git history before this migration.
+
+## Research Scout
+
+The project page content is in `research_scout_page.py`. The agent source is maintained separately at https://github.com/nagasatyadheerajanumala/research-scout. `dist/research-scout-demo/` contains a saved evidence-mode run, not a hosted agent or a live feed. Update that directory only from an inspected report; preserve its original collection date and provenance.
