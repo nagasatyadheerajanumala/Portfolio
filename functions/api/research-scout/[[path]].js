@@ -23,7 +23,7 @@ function texts(value, name, max = 5, length = 600) {
 }
 function publicURL(raw) {
   const u = new URL(raw);
-  const h = u.hostname.toLowerCase();
+  const h = u.hostname.toLowerCase().replace(/\.$/, "");
   if (u.protocol !== "https:" || u.username || u.password || u.port && u.port !== "443" || raw.length > 2e3 || !h.includes(".") || h.includes(":") || /^\d+(?:\.\d+){3}$/.test(h) || /(^|\.)(localhost|local|internal|lan|home|test|invalid|example)$/.test(h) || /(^|\.)(metadata\.google\.internal|localtest\.me|nip\.io|sslip\.io)$/.test(h)) {
     throw new ScoutError("The source is not a public HTTPS hostname.");
   }
