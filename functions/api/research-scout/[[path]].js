@@ -322,7 +322,7 @@ function publicReport(s) {
 var OpenAIProvider = class {
   constructor(key, request = fetch) {
     this.key = key;
-    this.request = request;
+    this.request = (...args) => request(...args);
   }
   async complete(stage, instructions2, data) {
     const input = JSON.stringify(data);
@@ -466,7 +466,7 @@ function makeHandler({ provider, sourceReader, clock } = {}) {
           const reserved = stage === "search" ? RESERVE.search : RESERVE.model, id = `${row.id}:${row.version}`;
           await store.reserve(id, reserved, cap);
           const result = await (provider || new OpenAIProvider(env.OPENAI_API_KEY)).complete(stage, instructions2, data);
-          await store.settle(id, result.cost, reserved);
+          await store.settle(id, stage === "search" ? Math.max(result.cost, reserved) : result.cost, reserved);
           return result;
         }, sourceReader);
         await store.finish(row, lease, state, state.stage === "done" ? "complete" : "running");
