@@ -388,7 +388,11 @@ var OpenAIProvider = class {
       throw new ScoutError("The model returned invalid structured output.", 502, "invalid_model_output");
     }
     if (search) {
-      if (!queries.length || searchCalls > 1) throw new ScoutError("The search did not return a valid bounded search record.", 502, "invalid_search");
+      if (!queries.length || searchCalls > 1) {
+        const error = new ScoutError("The search did not return a valid bounded search record.", 502, "invalid_search");
+        error.diagnostics = { search_calls: searchCalls, action_types: output.filter((i) => i.type === "web_search_call").map((i) => String(i.action?.type || "missing").slice(0, 50)), output_types: output.map((i) => String(i.type).slice(0, 50)) };
+        throw error;
+      }
       result.sources = texts(result.selected_urls, "selected sources", 3, 2e3).map((url) => {
         try {
           return known.get(publicURL(url));
@@ -471,7 +475,7 @@ function makeHandler({ provider, sourceReader, clock } = {}) {
         }, sourceReader);
         await store.finish(row, lease, state, state.stage === "done" ? "complete" : "running");
       } catch (e) {
-        row.state.errors.push({ stage: row.state.stage, message: e instanceof ScoutError ? e.message : "This research step could not finish. It was not retried." });
+        row.state.errors.push({ stage: row.state.stage, message: e instanceof ScoutError ? e.message : "This research step could not finish. It was not retried.", ...e.diagnostics ? { diagnostics: e.diagnostics } : {} });
         await store.finish(row, lease, row.state, "failed");
       }
       return json(view(await store.get(row.id, tokenHash)));
