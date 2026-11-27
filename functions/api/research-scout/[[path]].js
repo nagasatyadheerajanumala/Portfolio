@@ -186,7 +186,7 @@ async function readSource(source, id, question, request = fetch) {
     id,
     url: original,
     retrieved_url: url,
-    title: String(source.title || parsed.title).slice(0, 300),
+    title: String(parsed.title && parsed.title !== "Source document" ? parsed.title : source.title || new URL(original).hostname).slice(0, 300),
     published: parsed.published,
     text_sha256: await hash(parsed.text),
     passages: selectPassages(parsed.text, question, id),
