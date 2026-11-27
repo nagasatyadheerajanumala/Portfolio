@@ -343,7 +343,7 @@ var OpenAIProvider = class {
     try {
       response = await this.request("https://api.openai.com/v1/responses", {
         method: "POST",
-        redirect: "error",
+        redirect: "manual",
         headers: { Authorization: `Bearer ${this.key}`, "Content-Type": "application/json" },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(85e3)
