@@ -21,6 +21,12 @@ Open http://127.0.0.1:8765/. Commit the source and regenerated HTML together.
 
 ## Cloudflare Pages
 
+Cloudflare Pages project: **`dheeraj-portfolio`**.
+
+- Repository: https://github.com/nagasatyadheerajanumala/Portfolio
+- Deployment dashboard: https://dash.cloudflare.com/3f4df4dcfc8719d84795c99e94c0e115/pages/view/dheeraj-portfolio
+- Cloudflare hostname: https://dheeraj-portfolio-78o.pages.dev/
+
 Cloudflare builds this repository using:
 
 | Setting | Value |
@@ -31,7 +37,9 @@ Cloudflare builds this repository using:
 | Build output directory | `dist` |
 | Root directory | Repository root |
 
-The native GitHub connection is being configured as part of this migration. Once connected, pushes to `main` publish production updates automatically, and other branches can produce preview deployments. Deployment status appears in Cloudflare and on the GitHub commit.
+The native GitHub connection publishes production updates automatically on pushes to `main`. Other branches produce preview deployments. Cloudflare builds and deploys the code directly; no manual ZIP upload, GitHub Actions deployment workflow, or repository deployment token is required. Check deployment status in Cloudflare or on the GitHub commit before considering an update live.
+
+For future edits, update the source, run the verification commands below, commit, and push to `main`. A failed build leaves the last successful production deployment in place.
 
 Both `dheerajanumala.com` and `www.dheerajanumala.com` belong to this portfolio. Domain registration remains at GoDaddy, with DNS managed by Cloudflare. No DNS changes are needed for routine content updates.
 
